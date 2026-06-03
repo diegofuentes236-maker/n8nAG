@@ -1,0 +1,207 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Business {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String
+  businessType    String        @map("business_type")
+  location        String?
+  timezone        String        @default("Europe/Madrid")
+  phone           String?
+  email           String?
+  openingHours    Json          @default("{}") @map("opening_hours")
+  bookingPolicy   String?       @map("booking_policy")
+  humanContact    String?       @map("human_contact")
+  emergencyRules  String?       @map("emergency_rules")
+  metadata        Json          @default("{}")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @map("updated_at") @db.Timestamptz
+
+  customers            Customer[]
+  services             Service[]
+  resources            Resource[]
+  availabilityRules    AvailabilityRule[]
+  reservations         Reservation[]
+  conversationMemories ConversationMemory[]
+  handoffs             Handoff[]
+  businessKnowledge    BusinessKnowledge[]
+
+  @@map("businesses")
+}
+
+model Customer {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  phone      String
+  name       String?
+  email      String?
+  notes      String?
+  preferences Json     @default("{}")
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  business             Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reservations         Reservation[]
+  conversationMemories ConversationMemory[]
+  handoffs             Handoff[]
+
+  @@unique([businessId, phone])
+  @@map("customers")
+}
+
+model Service {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId      String   @map("business_id") @db.Uuid
+  name            String
+  category        String?
+  durationMinutes Int?     @map("duration_minutes")
+  priceAmount     Decimal? @map("price_amount") @db.Decimal(12, 2)
+  currency        String   @default("EUR")
+  requirements    String?
+  active          Boolean  @default(true)
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  availabilityRules AvailabilityRule[]
+  reservations      Reservation[]
+
+  @@map("services")
+}
+
+model Resource {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  name         String
+  resourceType String   @map("resource_type")
+  capacity     Int?
+  active       Boolean  @default(true)
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  availabilityRules AvailabilityRule[]
+  reservations      ResourceReservation[]
+
+  @@map("resources")
+}
+
+// Relación many-to-many explícita en Prisma para Reservations y Resources
+model ResourceReservation {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  resourceId    String   @map("resource_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  resource    Resource    @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([reservationId, resourceId])
+  @@map("resource_reservations")
+}
+
+model AvailabilityRule {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String   @map("business_id") @db.Uuid
+  resourceId  String?  @map("resource_id") @db.Uuid
+  serviceId   String?  @map("service_id") @db.Uuid
+  weekday     Int?
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  slotMinutes Int      @default(30) @map("slot_minutes")
+  capacity    Int      @default(1)
+  active      Boolean  @default(true)
+  metadata    Json     @default("{}")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  resource Resource? @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  service  Service?  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@map("availability_rules")
+}
+
+model Reservation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String   @map("business_id") @db.Uuid
+  customerId  String?  @map("customer_id") @db.Uuid
+  serviceId   String?  @map("service_id") @db.Uuid
+  startAt     DateTime @map("start_at") @db.Timestamptz
+  endAt       DateTime? @map("end_at") @db.Timestamptz
+  partySize   Int?     @map("party_size")
+  status      String   @default("requested")
+  source      String   @default("whatsapp")
+  requestText String?  @map("request_text")
+  notes       String?
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  service  Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  resources ResourceReservation[]
+  handoffs Handoff[]
+
+  @@map("reservations")
+}
+
+model ConversationMemory {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId    String   @map("business_id") @db.Uuid
+  customerId    String?  @map("customer_id") @db.Uuid
+  phone         String
+  currentIntent String?  @map("current_intent")
+  collectedData Json     @default("{}") @map("collected_data")
+  summary       String?
+  lastMessageAt DateTime @default(now()) @map("last_message_at") @db.Timestamptz
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, phone])
+  @@map("conversation_memory")
+}
+
+model Handoff {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId    String   @map("business_id") @db.Uuid
+  customerId    String?  @map("customer_id") @db.Uuid
+  reservationId String?  @map("reservation_id") @db.Uuid
+  phone         String?
+  reason        String
+  priority      String   @default("normal")
+  status        String   @default("open")
+  transcript    String?
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@map("handoffs")
+}
+
+model BusinessKnowledge {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  topic      String
+  content    String
+  tags       String[]
+  active     Boolean  @default(true)
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("business_knowledge")
+}
