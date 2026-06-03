@@ -1,0 +1,14 @@
+# Ignorar archivos del asistente de IA
+.agents/
+SKILL.md
+references/
+skills-lock.json
+
+# Reglas del proyecto Next.js
+dashboardWA/node_modules/
+dashboardWA/.next/
+dashboardWA/out/
+dashboardWA/build/
+dashboardWA/.env*
+dashboardWA/.vercel
+dashboardWA/*.tsbuildinfo
